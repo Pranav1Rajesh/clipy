@@ -90,6 +90,8 @@ struct PendingScreenshot {
     /// The link this capture already has. Every later Upload updates it in
     /// place, so one screenshot never turns into several shares.
     shared: Option<SharedScreenshot>,
+    /// Set while finish_screenshot is actively processing/uploading this screenshot.
+    in_flight: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -435,6 +437,7 @@ async fn open_editor(
         pristine: None,
         scene: None,
         shared: None,
+        in_flight: false,
     });
 
     let built = WebviewWindowBuilder::new(
@@ -483,8 +486,10 @@ const ALREADY_FINISHED: &str = "This screenshot was already deleted or closed.";
 /// clear an entry that is not its own.
 fn take_pending(id: u64) -> Option<PendingScreenshot> {
     let mut pending = PENDING.lock();
-    if pending.as_ref().is_some_and(|shot| shot.id == id) {
-        pending.take()
+    if pending.as_ref().is_some_and(|shot| shot.id == id && !shot.in_flight) {
+        let mut shot = pending.take()?;
+        shot.in_flight = true;
+        Some(shot)
     } else {
         None
     }
@@ -493,8 +498,9 @@ fn take_pending(id: u64) -> Option<PendingScreenshot> {
 /// Puts a claimed screenshot back: after a Done that failed before anything
 /// was copied, so the user can press Done again, or after one that succeeded,
 /// since the window stays open for another Copy or Upload.
-fn restore_pending(shot: PendingScreenshot) {
+fn restore_pending(mut shot: PendingScreenshot) {
     let mut pending = PENDING.lock();
+    shot.in_flight = false;
     if pending.is_none() {
         *pending = Some(shot);
     }
@@ -816,7 +822,15 @@ pub async fn discard_screenshot(app: AppHandle, id: u64) -> Result<(), String> {
 /// close is intercepted), so it asks.
 #[tauri::command]
 pub async fn close_screenshot_editor(app: AppHandle) {
-    let shot = PENDING.lock().take();
+    let shot = {
+        let mut pending = PENDING.lock();
+        if pending.as_ref().is_some_and(|s| s.in_flight) {
+            // An upload or save is currently in-flight; do not hijack or duplicate delivery.
+            close_editor(&app);
+            return;
+        }
+        pending.take()
+    };
     match shot {
         Some(shot) if !shot.delivered => {
             let result = deliver(&app, &shot.path, false).await;
@@ -1133,6 +1147,7 @@ mod tests {
             pristine: None,
             scene: None,
             shared: None,
+            in_flight: false,
         };
         *PENDING.lock() = Some(shot(41));
         assert_eq!(pending_matching(41).unwrap(), PathBuf::from("/tmp/one.png"));
@@ -1144,11 +1159,13 @@ mod tests {
 
         // The first Done claims it; a second press finds nothing to upload.
         let claimed = take_pending(41).expect("first claim");
+        assert!(claimed.in_flight);
         assert!(take_pending(41).is_none());
         assert!(pending_matching(41).is_err());
 
         // A Done that failed before copying anything can be pressed again.
         restore_pending(claimed);
+        assert!(!PENDING.lock().as_ref().unwrap().in_flight);
         assert!(take_pending(41).is_some());
         assert!(pending_dto(true).is_none());
     }
@@ -1186,6 +1203,7 @@ mod tests {
             pristine: None,
             scene: None,
             shared: None,
+            in_flight: false,
         });
         stage_screenshot_scene(77, "{\"shapes\":[]}".into()).unwrap();
         assert!(stage_screenshot_scene(76, "{}".into()).is_err());
