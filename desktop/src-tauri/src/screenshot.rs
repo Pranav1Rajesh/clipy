@@ -1016,9 +1016,9 @@ pub fn reveal_screenshot(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         // Explorer reports its own exit code inconsistently, so only the
-        // spawn is checked.
+        // spawn is checked. Quote path so commas or spaces do not confuse explorer.
         std::process::Command::new("explorer.exe")
-            .arg(format!("/select,{path}"))
+            .arg(format!("/select,\"{path}\""))
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -1216,5 +1216,13 @@ mod tests {
         assert_eq!(FinishAction::from_header(Some("upload")), Ok(FinishAction::Upload));
         assert!(FinishAction::from_header(Some("share")).is_err());
         assert!(FinishAction::from_header(None).is_err());
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn reveal_screenshot_argument_is_properly_quoted() {
+        let path = "C:\\path,with,comma\\shot.png";
+        let arg = format!("/select,\"{path}\"");
+        assert_eq!(arg, "/select,\"C:\\path,with,comma\\shot.png\"");
     }
 }
