@@ -140,7 +140,7 @@ export async function probeMedia(inputPath: string, signal?: AbortSignal): Promi
 export async function countAudioTracks(inputPath: string, signal?: AbortSignal): Promise<number> {
   const header = await runFfmpeg(["-hide_banner", "-nostdin", "-i", ffmpegInput(inputPath)], signal, 64 * 1024);
   const streams = header.stderr.match(/Stream #\d+:\d+[^\n]*: Audio:/g) ?? [];
-  if (streams.length === 0 && /No such file|Invalid data found|Permission denied|Error opening input/i.test(header.stderr)) {
+  if (streams.length === 0 && /No such file|Invalid data found|Permission denied|Is a directory|Error opening input/i.test(header.stderr)) {
     throw new Error(`ffmpeg could not read ${inputPath}`);
   }
   return streams.length;

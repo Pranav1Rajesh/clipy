@@ -201,6 +201,7 @@ describe.skipIf(!hasFfmpeg)("an input ffmpeg cannot read", () => {
     it("says when the path is a folder", async () => {
       const folder = tempDir();
       await expect(transcribe(folder, config)).rejects.toThrow(`${folder} is a folder`);
+      await expect(countAudioTracks(folder)).rejects.toThrow(`ffmpeg could not read ${folder}`);
     });
 
     // Windows ignores the mode bits and root reads anything, so only a POSIX user can check this.
