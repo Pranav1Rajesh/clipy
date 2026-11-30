@@ -397,7 +397,7 @@ export async function startCapture(options: CaptureOptions, internal: StartOptio
       // handled below
     }
     if (size === 0) throw new Error(`ffmpeg wrote no video${tail(l.stderr()) ? `:\n${tail(l.stderr())}` : ""}`);
-    const selfStopped = exit.at < stopRequestedAt;
+    const selfStopped = (l.child.exitCode !== null || l.child.signalCode !== null) && exit.at <= stopRequestedAt;
     if (selfStopped) {
       const hitLimit = options.maxSeconds !== undefined && exit.at - l.startedAt >= options.maxSeconds * 1000 - 1500 && exit.code === 0;
       if (!hitLimit) {
