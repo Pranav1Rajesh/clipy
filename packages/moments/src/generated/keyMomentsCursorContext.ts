@@ -164,6 +164,8 @@ export function detectPenStrokes(events: readonly CursorEvent[], annotationSpans
                 continue;
             points.push(raw);
             if (event.kind === 'up') {
+                if (event.button !== null && event.button !== 1)
+                    continue;
                 const normalized = points.flatMap((p) => {
                     const n = normalize(p.x, p.y, p.time_ms);
                     return n ? [{ time_ms: p.time_ms, x: n.x, y: n.y }] : [];
