@@ -128,7 +128,16 @@ function extract(archivePath, members) {
         }
       },
     });
-    if (used) consume(decoded.subarray(0, used));
+    if (used) {
+      if (used % BLOCK !== 0) {
+        const paddedLen = Math.ceil(used / BLOCK) * BLOCK;
+        const padded = Buffer.alloc(paddedLen);
+        decoded.copy(padded, 0, 0, used);
+        consume(padded);
+      } else {
+        consume(decoded.subarray(0, used));
+      }
+    }
     if (checksum) return { checksum };
     if (remaining) throw new Error("Incomplete tar member");
     return { missing: members.filter((member) => !found.has(member.name)).map((member) => member.path) };
