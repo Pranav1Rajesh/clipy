@@ -360,15 +360,21 @@ export async function startCapture(options: CaptureOptions, internal: StartOptio
   const existingOutput = statOrNull(outPath);
   let launched: Launched | null = null;
   let lastError: StartError | null = null;
-  for (const { plan, label } of resolved.plans) {
-    try {
-      launched = await launch(ffmpeg, buildFfmpegArgs(plan), platform === "linux" ? xEnv(env, xDisplay) : env);
-      if (lastError) warnings.push(`${resolved.plans[0].label} could not start, recorded with ${label} instead: ${tail(lastError.stderr, 2)}`);
-      break;
-    } catch (err) {
-      if (!(err instanceof StartError)) throw err;
-      lastError = err;
+  try {
+    for (const { plan, label } of resolved.plans) {
+      try {
+        launched = await launch(ffmpeg, buildFfmpegArgs(plan), platform === "linux" ? xEnv(env, xDisplay) : env);
+        if (lastError) warnings.push(`${resolved.plans[0].label} could not start, recorded with ${label} instead: ${tail(lastError.stderr, 2)}`);
+        break;
+      } catch (err) {
+        if (!(err instanceof StartError)) throw err;
+        lastError = err;
+      }
     }
+  } catch (err) {
+    await sampler.stop();
+    removeFailedOutput(outPath, existingOutput);
+    throw err;
   }
   if (!launched) {
     await sampler.stop();
