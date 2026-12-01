@@ -30,13 +30,13 @@ pub fn transcript_markdown(meeting: &Meeting) -> String {
 
 /// The notes (when written) and the transcript, under a title.
 pub fn markdown(meeting: &Meeting, fallback_title: &str) -> String {
-    let title = meeting
-        .notes
-        .as_ref()
-        .and_then(|n| n.title.as_deref())
-        .or(meeting.title.as_deref())
-        .unwrap_or(fallback_title);
-    let mut out = format!("# {}\n\n", title.trim());
+    fn non_blank(s: Option<&str>) -> Option<&str> {
+        s.map(str::trim).filter(|t| !t.is_empty())
+    }
+    let title = non_blank(meeting.notes.as_ref().and_then(|n| n.title.as_deref()))
+        .or_else(|| non_blank(meeting.title.as_deref()))
+        .unwrap_or_else(|| fallback_title.trim());
+    let mut out = format!("# {title}\n\n");
     if let Some(notes) = &meeting.notes {
         out.push_str(notes.markdown.trim());
         out.push_str("\n\n");
@@ -103,5 +103,8 @@ mod tests {
         assert!(
             markdown(&m, "Meeting").starts_with("# Kickoff\n\n## Summary\nShort.\n\n## Transcript")
         );
+        m.notes.as_mut().unwrap().title = Some("   ".into());
+        m.title = Some("".into());
+        assert!(markdown(&m, "Meeting").starts_with("# Meeting\n\n"));
     }
 }
