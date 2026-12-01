@@ -174,7 +174,7 @@ impl Meeting {
     /// Names a speaker. An empty name clears it. Returns false for an unknown
     /// id.
     pub fn rename(&mut self, id: &str, name: &str) -> bool {
-        let name = name.trim();
+        let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ");
         match self.speakers.iter_mut().find(|s| s.id == id) {
             Some(speaker) => {
                 speaker.name = (!name.is_empty()).then(|| name.chars().take(80).collect());
@@ -429,6 +429,8 @@ mod tests {
         };
         assert!(m.rename("p1", "Ben"));
         assert_eq!(m.label("p1"), "Ben");
+        assert!(m.rename("p1", "  Maya\n\tPatel  "));
+        assert_eq!(m.label("p1"), "Maya Patel");
         assert!(m.rename("p1", ""));
         assert_eq!(m.label("p1"), "Person 1");
         assert!(!m.rename("p9", "X"));
