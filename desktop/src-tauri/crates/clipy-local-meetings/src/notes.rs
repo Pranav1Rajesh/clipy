@@ -717,10 +717,11 @@ pub fn parse(markdown: &str) -> Parsed {
 pub(crate) fn with_checkbox(line: &str, done: bool) -> String {
     let trimmed = line.trim_start();
     let indent = &line[..line.len() - trimmed.len()];
-    let Some(rest) = bullet(trimmed) else {
+    let trimmed_end = trimmed.trim_end();
+    let Some(rest) = bullet(trimmed_end) else {
         return line.to_string();
     };
-    let marker = trimmed[..trimmed.len() - trimmed[trimmed.len() - rest.len()..].len()].trim_end();
+    let marker = trimmed_end[..trimmed_end.len() - rest.len()].trim_end();
     let (text, _) = strip_checkbox(rest);
     let check = if done { "[x]" } else { "[ ]" };
     format!("{indent}{marker} {check} {text}")
@@ -1007,5 +1008,12 @@ mod tests {
     fn missing_sections_are_added() {
         let out = ensure_items("## Summary\nS", Section::Actions, &["**A**: do it".into()]);
         assert!(out.ends_with("## Action items\n- [ ] **A**: do it\n"));
+    }
+
+    #[test]
+    fn with_checkbox_handles_trailing_whitespace_and_utf8() {
+        assert_eq!(with_checkbox("- [ ] Buy milk   ", true), "- [x] Buy milk");
+        assert_eq!(with_checkbox("  1. [x] café  ", false), "  1. [ ] café");
+        assert_eq!(with_checkbox("- café ", true), "- [x] café");
     }
 }
