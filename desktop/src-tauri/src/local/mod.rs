@@ -2499,7 +2499,35 @@ pub(crate) fn record_notes_recipient(
     dir: &Path,
     recipient: clipy_local_edition::disclosure::Recipient,
 ) -> Result<()> {
-    edition::update_disclosure(dir, |d| d.add_notes(recipient))
+    edition::update_disclosure(dir, |d| d.add_notes(recipient))?;
+    refresh_arec_evidence_boundary(dir);
+    Ok(())
+}
+
+fn refresh_arec_evidence_boundary(dir: &Path) {
+    let path = dir.join("recording.arec");
+    let Ok(doc) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Some(updated) = with_evidence_boundary(&doc, &evidence_boundary(dir)) else {
+        return;
+    };
+    let temp = dir.join("recording.arec.tmp");
+    if std::fs::write(&temp, updated).is_ok() {
+        let _ = std::fs::rename(&temp, &path);
+    }
+}
+
+fn with_evidence_boundary(doc: &str, boundary: &str) -> Option<String> {
+    let start_anchor = "## Evidence boundaries\n\n";
+    let end_anchor = "\n\n## How to use this recording";
+    let start = doc.find(start_anchor)? + start_anchor.len();
+    let end = start + doc[start..].find(end_anchor)?;
+    Some(format!(
+        "{}{BOUNDARY_INTRO} {boundary}{}",
+        &doc[..start],
+        &doc[end..]
+    ))
 }
 
 /// The AREC's statement of what left the machine. The official app's is
@@ -2867,6 +2895,21 @@ mod tests {
         );
         assert_eq!(with_meeting_notes_line(&linked), None);
         assert_eq!(with_meeting_notes_line("# No metadata"), None);
+    }
+
+    #[test]
+    fn evidence_boundary_updates_without_touching_surrounding_sections() {
+        let doc = format!(
+            "## Metadata\n\n- Duration: 1000 ms\n\n## Evidence boundaries\n\n{BOUNDARY_INTRO} Old boundary.\n\n## How to use this recording\n\n1. Read.\n"
+        );
+        let updated = with_evidence_boundary(&doc, "New boundary.").unwrap();
+        assert_eq!(
+            updated,
+            format!(
+                "## Metadata\n\n- Duration: 1000 ms\n\n## Evidence boundaries\n\n{BOUNDARY_INTRO} New boundary.\n\n## How to use this recording\n\n1. Read.\n"
+            )
+        );
+        assert_eq!(with_evidence_boundary("# No boundary", "New"), None);
     }
 
     /// With the viewer switched off, this line is the only completion the
